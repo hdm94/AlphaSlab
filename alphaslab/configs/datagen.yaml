@@ -1,0 +1,53 @@
+# Synthetic slab sampler config -> alphaslab.datagen.sampler.SamplerConfig
+geometry:
+  grid_scale: 0.5          # m per cell
+  rows: [16, 48]
+  cols: [16, 48]
+  shape_weights: {rectangle: 1.0, L: 1.0, T: 1.0, U: 1.0, opening: 1.0}
+  max_ops: 2
+  min_area: 64             # cells
+  min_width: 4             # cells
+  max_attempts: 100
+
+layout:
+  strategy_weights: {bsp: 1.0, corridor: 1.0}
+  structural_wall_thickness: 1   # cells, ring around internal openings
+  min_region_area_m2: 2.0        # smaller rooms are merged into a neighbour
+  bsp:                           # whole floor plate recursively subdivided
+    subdivision:
+      room_area_m2: [8.0, 35.0]  # target room area, drawn log-uniformly per region
+      min_room_dim_m: 2.0
+      align_prob: 0.5            # chance a cut continues a neighbouring wall
+  corridor:
+    corridor_width_m: [1.5, 2.5]
+    room_width_m: [3.0, 6.0]
+    end_trim: [0.0, 0.15]        # fraction of skeleton path removed at each end
+    end_room_m: [0.0, 5.0]       # corridor setback from slab edge
+    spine_tolerance: 2.5
+    min_segment_m: 2.0           # shorter corridor jogs are straightened
+    min_plate_depth_m: 10.0      # shallower plates fall back to bsp
+    subdivision:                 # null = don't subdivide bays between splits
+      room_area_m2: [8.0, 30.0]
+      min_room_dim_m: 2.0
+      align_prob: 0.5
+
+loading:
+  g_k: [1.0, 2.0]                # superimposed dead [kN/m^2]
+  partition_load: [1.0, 3.0]     # partition self-weight [kN/m]
+  usage_weights:                 # EN 1991-1-1 categories, drawn independently per room
+    A_floor: 3.0
+    B: 3.0
+    C1: 1.0
+    C3: 1.5
+    D1: 1.0
+    A_stairs: 0.3
+    E1: 0.3
+  q_k_mode: range                # range | recommended
+  fallback_usage: C3
+
+params:
+  concrete_grades: [C25/30, C30/37, C35/45, C40/50]
+  thickness: [0.2, 0.35]   # m
+  thickness_step: 0.025
+
+min_column_spacing: [2, 4] # cells

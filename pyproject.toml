@@ -1,5 +1,5 @@
 [project]
-name = "alphaslab"
+name = "alphaslab-workspace"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
@@ -10,9 +10,18 @@ dependencies = [
     "pyyaml>=6.0.3",
     "scipy>=1.17.0",
     "tqdm>=4.67.3",
+    "alphaslab",
 ]
 
 [dependency-groups]
 dev = [
     "pytest>=9.0.2",
+]
+
+[tool.uv.sources]
+alphaslab = { workspace = true }
+
+[tool.uv.workspace]
+members = [
+    "alphaslab",
 ]
