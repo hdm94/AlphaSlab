@@ -1,8 +1,8 @@
 # Synthetic slab sampler config -> alphaslab.datagen.sampler.SamplerConfig
 geometry:
   grid_scale: 0.5          # m per cell
-  rows: [20, 48]
-  cols: [20, 48]
+  rows: [34, 48]
+  cols: [34, 48]
   shape_weights:
     rectangle: 1.0
     L: 1.0
@@ -14,17 +14,17 @@ geometry:
     stepped: 1.2
   max_ops: 3
   core_prob: 0.75          # chance of primary lift/stair shear core
-  second_core_prob: 0.25   # chance of secondary shear core
+  second_core_prob: 0.15   # chance of secondary shear core
   riser_prob: 0.45         # chance of small service/riser shaft
-  min_area: 80             # cells
-  min_width: 4             # cells
+  min_area: 256            # cells
+  min_width: 6             # cells
   max_attempts: 100
 
 layout:
   strategy_weights: {bsp: 1.0, corridor: 1.0}
   structural_wall_thickness: 1   # cells, ring around internal openings
-  perimeter_wall_prob: 0.35      # chance an outer edge is a load-bearing shear wall
-  max_perimeter_walls: 2
+  perimeter_wall_prob: 0.15      # chance an outer edge is a load-bearing shear wall
+  max_perimeter_walls: 1
   min_region_area_m2: 3.0        # smaller rooms are merged into a neighbour
   bsp:                           # whole floor plate recursively subdivided
     subdivision:

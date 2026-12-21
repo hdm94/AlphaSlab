@@ -6,6 +6,8 @@ import math
 import numpy as np
 import torch
 
+from scipy.ndimage import distance_transform_edt
+
 from alphaslab.assets.slab import Slab
 from alphaslab.data_models import CellType
 from alphaslab.design_codes.base import BaseDesignCode
@@ -88,6 +90,14 @@ def is_slab_feasible(
     # 3. Local heavy-load hotspot vs. minimum column spacing
     if float(limits.a_max[1]) < d_min**2:
         return False
+
+    # 4. Reject trivially-passing slabs that already pass on structural walls/cores alone (0 columns)
+    wall_mask = geom_mask == CellType.STRUCTURAL_WALL
+    if wall_mask.any():
+        max_wall_dist_m = float(distance_transform_edt(~wall_mask)[supported_cells].max()) * grid_scale
+        max_wall_span_m = 2.0 * max_wall_dist_m
+        if max_wall_span_m <= min(float(limits.l_max_moment[0]), float(limits.l_max_deflection[0])):
+            return False
 
     return True
 
