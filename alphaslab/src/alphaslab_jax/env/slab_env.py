@@ -376,16 +376,15 @@ def step(
     pool: SlabPool,
     cfg: SlabEnvConfig,
 ) -> tuple[EnvState, EnvObs, Array, Array, Array, dict[str, Any]]:
-    """Step one env with branchless auto-reset on `terminated | truncated`."""
+    """Step one env with lazy auto-reset (`lax.cond`) on `terminated | truncated`."""
     stepped_state, obs, reward, terminated, truncated, info = step_no_reset(state, action, cfg)
     if not cfg.auto_reset:
         return stepped_state, obs, reward, terminated, truncated, info
 
     done = terminated | truncated
-    fresh_state = reset(rng, pool, cfg)
-    next_state = jax.tree_util.tree_map(
-        lambda fresh, stepped: jnp.where(done, fresh, stepped),
-        fresh_state,
-        stepped_state,
+    next_state = jax.lax.cond(
+        done,
+        lambda: reset(rng, pool, cfg),
+        lambda: stepped_state,
     )
     return next_state, next_state.obs, reward, terminated, truncated, info

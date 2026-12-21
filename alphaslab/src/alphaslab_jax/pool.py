@@ -181,7 +181,7 @@ def build_or_load_slab_pool(
         if cache_path is not None:
             path = Path(cache_path)
             path.parent.mkdir(parents=True, exist_ok=True)
-            np.savez_compressed(path, geometry=geoms, loading=loads, params=params)
+            np.savez(path, geometry=geoms, loading=loads, params=params)
             logger.info("Saved SlabPool cache to %s", path)
 
     pool = SlabPool(

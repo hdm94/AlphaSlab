@@ -18,14 +18,51 @@ from alphaslab.training.config import TrainConfig
 from alphaslab.training.logging_utils import WandbLogger, _render_test_slab_gallery
 from alphaslab_jax.env.slab_env import SlabEnvConfig, reset, reset_from_slab, step, step_no_reset
 from alphaslab_jax.models.unet import UNetActorCritic
-from alphaslab_jax.types import CellType, EnvObs, EnvState, SlabPool
+from alphaslab_jax.types import CellType, CriticPrivObs, EnvObs, EnvState, SlabPool
 
 logger = logging.getLogger(__name__)
 
 
 @struct.dataclass
+class CompactObs:
+    """Compact rollout-buffer observation (~3.5x smaller than float32 one-hot `EnvObs`)."""
+
+    geometry_idx: Array  # (B, H, W) uint8
+    loading: Array  # (B, H, W) float_dtype (bf16 on GPU, fp32 on CPU)
+    params: Array  # (B, P) float32
+    action_mask: Array  # (B, H, W) bool
+    budget_remaining: Array  # (B,) float32
+    util_maps: Array  # (B, H, W, 3) float_dtype (bf16 on GPU, fp32 on CPU)
+    priv_scalars: Array  # (B, 5) float32
+
+
+def _pack_obs(obs: EnvObs, geometry_idx: Array, float_dtype: jnp.dtype) -> CompactObs:
+    return CompactObs(
+        geometry_idx=geometry_idx,
+        loading=obs.loading.astype(float_dtype),
+        params=obs.params,
+        action_mask=obs.action_mask,
+        budget_remaining=obs.budget_remaining,
+        util_maps=obs.util_maps.astype(float_dtype),
+        priv_scalars=obs.critic_priv.scalars,
+    )
+
+
+def _unpack_obs(c: CompactObs) -> EnvObs:
+    return EnvObs(
+        geometry=jax.nn.one_hot(c.geometry_idx, len(CellType), dtype=jnp.float32),
+        loading=c.loading.astype(jnp.float32),
+        params=c.params,
+        action_mask=c.action_mask,
+        budget_remaining=c.budget_remaining,
+        util_maps=c.util_maps.astype(jnp.float32),
+        critic_priv=CriticPrivObs(scalars=c.priv_scalars),
+    )
+
+
+@struct.dataclass
 class Transition:
-    obs: EnvObs
+    obs: CompactObs
     done: Array  # (B,) float32 — whether `obs` was the start of a new episode
     action: Array  # (B,) int32
     log_prob: Array  # (B,) float32
@@ -88,6 +125,7 @@ def _make_update_fn(
     pool: SlabPool,
     env_cfg: SlabEnvConfig,
     hp: PPOHyperParams,
+    obs_dtype: jnp.dtype = jnp.float32,
 ):
     """Build a single JIT-able PureJaxRL update step: rollout -> GAE -> minibatch epochs."""
     vmap_step = jax.vmap(step, in_axes=(0, 0, 0, None, None))
@@ -120,7 +158,7 @@ def _make_update_fn(
             ep_done = (terminated | truncated).astype(jnp.float32)
 
             transition = Transition(
-                obs=e_state.obs,
+                obs=_pack_obs(e_state.obs, e_state.geometry_idx, obs_dtype),
                 done=l_done,
                 action=action,
                 log_prob=log_prob,
@@ -186,8 +224,9 @@ def _make_update_fn(
         flat_ret = returns.reshape(batch_size)
 
         # --- 3. PPO minibatch epochs via nested lax.scan ---
-        def _loss_fn(p: Any, mb_obs: EnvObs, mb_act: Array, mb_lp: Array, mb_val: Array, mb_adv: Array, mb_ret: Array, loss_rng: Array):
+        def _loss_fn(p: Any, mb_cobs: CompactObs, mb_act: Array, mb_lp: Array, mb_val: Array, mb_adv: Array, mb_ret: Array, loss_rng: Array):
             m = nnx.merge(graphdef, p)
+            mb_obs = _unpack_obs(mb_cobs)
             _, new_lp, entropy, new_val = m.get_action_and_value(mb_obs, loss_rng, action=mb_act)
 
             log_ratio = new_lp - mb_lp
@@ -417,7 +456,7 @@ def train_ppo_jax(
         vf_coef=algo.vf_coef,
         norm_adv=algo.norm_adv,
     )
-    update_fn = _make_update_fn(graphdef, tx, pool, env_cfg, hp)
+    update_fn = _make_update_fn(graphdef, tx, pool, env_cfg, hp, obs_dtype=model_dtype)
 
     @jax.jit
     def _run_chunk(r: RunnerState):
