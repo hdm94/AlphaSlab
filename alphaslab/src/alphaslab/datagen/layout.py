@@ -302,10 +302,14 @@ class CorridorGenerator:
     @staticmethod
     def _extend_to_edge(mask: np.ndarray, point: np.ndarray, direction: np.ndarray, setback: float) -> np.ndarray:
         """Move ``point`` along ``direction`` to the last available cell, then back by ``setback`` (not past start)."""
-        direction = direction / max(np.linalg.norm(direction), 1e-9)
+        norm = float(np.linalg.norm(direction))
+        if norm < 1e-9:
+            return np.rint(point)
+        direction = direction / norm
         rows, cols = mask.shape
         travelled = 0.0
-        while True:
+        max_travel = float(rows + cols)
+        while travelled < max_travel:
             r, c = np.rint(point + (travelled + 0.5) * direction).astype(int)
             if not (0 <= r < rows and 0 <= c < cols and mask[r, c]):
                 break
