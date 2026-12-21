@@ -36,6 +36,7 @@ class SlabPool:
     geometry: Array  # (N, H, W) uint8 CellType grid (one-hot expanded on device)
     loading: Array  # (N, H, W) float32 ULS design load [kN/m^2]
     params: Array  # (N, P) float32 slab material/rebar parameters
+    wall_dist_sq: Array  # (N, H, W) float32 squared distance [cells^2] to nearest structural wall
 
     @property
     def num_slabs(self) -> int:

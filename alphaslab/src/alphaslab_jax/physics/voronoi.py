@@ -50,17 +50,19 @@ def _wall_distance_sq(wall_mask: Array, canvas_h: int, canvas_w: int) -> Array:
 def init_voronoi_state(
     geometry_idx: Array,
     cfg: VoronoiConfig,
+    wall_dist_sq: Array | None = None,
 ) -> tuple[Array, Array, Array, Array, Array, Array]:
     """Extract slab mask and seed Voronoi state from structural walls.
 
+    When `wall_dist_sq` is precomputed in `SlabPool`, skips the on-GPU 2-pass EDT.
     Returns `(slab_mask, min_dist_sq, voronoi_map, col_coords, col_sections, num_columns)`.
     """
     slab_mask = (geometry_idx == int(CellType.SLAB)) | (
         geometry_idx == int(CellType.ARCHITECTURAL_WALL)
     )
-    wall_mask = geometry_idx == int(CellType.STRUCTURAL_WALL)
-
-    wall_dist_sq = _wall_distance_sq(wall_mask, cfg.canvas_h, cfg.canvas_w)
+    if wall_dist_sq is None:
+        wall_mask = geometry_idx == int(CellType.STRUCTURAL_WALL)
+        wall_dist_sq = _wall_distance_sq(wall_mask, cfg.canvas_h, cfg.canvas_w)
     min_dist_sq = jnp.where(slab_mask, wall_dist_sq, jnp.inf)
     has_wall_owner = slab_mask & jnp.isfinite(wall_dist_sq)
     voronoi_map = jnp.where(has_wall_owner, cfg.wall_id, cfg.unowned_id).astype(jnp.int32)

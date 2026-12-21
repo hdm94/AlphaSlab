@@ -206,6 +206,7 @@ def reset_from_slab(
     loading: Array,
     params: Array,
     cfg: SlabEnvConfig,
+    wall_dist_sq: Array | None = None,
 ) -> EnvState:
     """Initialise an `EnvState` from an explicit `(geometry_idx, loading, params)` slab."""
     geom_u8 = geometry_idx.astype(jnp.uint8)
@@ -215,7 +216,7 @@ def reset_from_slab(
     static_mask = _compute_static_mask(geom_u8, cfg.edge_dist_px)
     action_mask = _compute_action_mask(geom_u8, static_mask, cfg.min_column_spacing_px)
     slab_mask, min_dist_sq, voronoi_map, col_coords, col_sections, num_columns = init_voronoi_state(
-        geom_u8, cfg.voronoi
+        geom_u8, cfg.voronoi, wall_dist_sq=wall_dist_sq
     )
     min_columns, column_budget = _estimate_budgets(slab_mask, load_f32, params_f32, cfg)
     step_count = jnp.array(0, dtype=jnp.int32)
@@ -260,7 +261,13 @@ def reset_from_slab(
 def reset(rng: Array, pool: SlabPool, cfg: SlabEnvConfig) -> EnvState:
     """Sample a random slab from the GPU-resident `SlabPool` and initialise `EnvState`."""
     idx = jax.random.randint(rng, shape=(), minval=0, maxval=pool.num_slabs)
-    return reset_from_slab(pool.geometry[idx], pool.loading[idx], pool.params[idx], cfg)
+    return reset_from_slab(
+        pool.geometry[idx],
+        pool.loading[idx],
+        pool.params[idx],
+        cfg,
+        wall_dist_sq=pool.wall_dist_sq[idx],
+    )
 
 
 def step_no_reset(
