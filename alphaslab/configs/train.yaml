@@ -16,7 +16,7 @@ env:
   num_envs: 64              # batch_size for VectorisedSlabEnv
   max_columns: 60           # static GPU buffer ceiling per slab
   budget_factor: 2.0        # per-slab column_budget = ceil(budget_factor * min_columns)
-  min_column_spacing: 1.0   # m
+  min_column_spacing: 3.0   # m (6 cells at 0.5m/cell)
   edge_dist_px: 2           # cells
   auto_reset: true
   validate_actions: false

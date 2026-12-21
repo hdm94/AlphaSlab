@@ -37,7 +37,7 @@ class SlabEnvConfig:
     max_columns: int = 20
     budget_factor: float = 2.0
     grid_scale: float = 0.5
-    min_column_spacing: float = 1.0  # [m]
+    min_column_spacing: float = 3.0  # [m]
     edge_dist_px: int = 2  # [cells]
     auto_reset: bool = True
     default_col_section: tuple[float, float, float] = (0.4, 0.4, 0.0)

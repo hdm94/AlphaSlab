@@ -20,7 +20,7 @@ class EnvConfig(_StrictModel):
     num_envs: PositiveInt = 16
     max_columns: PositiveInt = 20
     budget_factor: float = Field(default=2.0, ge=1.0)
-    min_column_spacing: float = Field(default=1.0, ge=0.0)
+    min_column_spacing: float = Field(default=3.0, ge=0.0)
     edge_dist_px: int = Field(default=2, ge=0)
     auto_reset: bool = True
     validate_actions: bool = False
