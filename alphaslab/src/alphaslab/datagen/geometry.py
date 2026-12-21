@@ -16,6 +16,9 @@ SHAPE_REGISTRY: dict[ShapeKind, Callable[..., np.ndarray]] = {
     "T": slab_library.T_shape,
     "U": slab_library.U_shape,
     "opening": slab_library.opening,
+    "chamfered": slab_library.chamfered,
+    "curved": slab_library.curved,
+    "stepped": slab_library.stepped,
 }
 
 
@@ -95,9 +98,21 @@ class GeometrySamplerConfig(BaseModel):
     rows: tuple[int, int] = (16, 48)
     cols: tuple[int, int] = (16, 48)
     shape_weights: dict[ShapeKind, float] = Field(
-        default_factory=lambda: {"rectangle": 1.0, "L": 1.0, "T": 1.0, "U": 1.0, "opening": 1.0}
+        default_factory=lambda: {
+            "rectangle": 1.0,
+            "L": 1.0,
+            "T": 0.7,
+            "U": 0.7,
+            "opening": 0.5,
+            "chamfered": 1.0,
+            "curved": 1.0,
+            "stepped": 1.0,
+        }
     )
-    max_ops: int = 2
+    max_ops: int = 3
+    core_prob: float = 0.75
+    second_core_prob: float = 0.25
+    riser_prob: float = 0.45
     min_area: int = 64
     min_width: int = 4
     max_attempts: int = 100
@@ -114,7 +129,8 @@ class GeometrySampler:
             rows = int(rng.integers(cfg.rows[0], cfg.rows[1] + 1))
             cols = int(rng.integers(cfg.cols[0], cfg.cols[1] + 1))
             base = self._sample_primitive(rng, rows, cols)
-            ops = self._sample_ops(rng, rows, cols)
+            base_arr = SHAPE_REGISTRY[base.kind](**base.args)
+            ops = self._sample_ops(rng, base_arr)
             spec = GeometrySpec(grid_scale=cfg.grid_scale, base=base, ops=ops)
 
             if not validate_geometry(render_geometry(spec), cfg.min_area, cfg.min_width):
@@ -140,14 +156,104 @@ class GeometrySampler:
             case "U":
                 args = {"rows": rows, "cols": cols, "opening_width": frac(cols, 0.2, 0.5), "opening_depth": frac(rows)}
             case "opening":
-                hole = (frac(rows, 0.1, 0.3), frac(cols, 0.1, 0.3))
-                origin = (int(rng.integers(1, rows - hole[0])), int(rng.integers(1, cols - hole[1])))
+                hole = (frac(rows, 0.12, 0.26), frac(cols, 0.12, 0.26))
+                origin = (int(rng.integers(2, max(3, rows - hole[0] - 1))), int(rng.integers(2, max(3, cols - hole[1] - 1))))
                 args = {"rows": rows, "cols": cols, "hole_origin": origin, "hole_size": hole}
+            case "chamfered":
+                corner = str(rng.choice(["top_right", "top_left", "bottom_right", "bottom_left"]))
+                args = {
+                    "rows": rows,
+                    "cols": cols,
+                    "corner": corner,
+                    "chamfer_rows": frac(rows, 0.2, 0.45),
+                    "chamfer_cols": frac(cols, 0.2, 0.45),
+                }
+            case "curved":
+                side = str(rng.choice(["top", "bottom", "left", "right"]))
+                depth_ref = cols if side in ("left", "right") else rows
+                args = {
+                    "rows": rows,
+                    "cols": cols,
+                    "side": side,
+                    "curve_depth": frac(depth_ref, 0.15, 0.35),
+                }
+            case "stepped":
+                corner = str(rng.choice(["top_right", "top_left", "bottom_right", "bottom_left"]))
+                args = {
+                    "rows": rows,
+                    "cols": cols,
+                    "corner": corner,
+                    "step_rows": frac(rows, 0.2, 0.45),
+                    "step_cols": frac(cols, 0.2, 0.45),
+                }
             case _:
                 raise ValueError(f"unknown shape kind {kind}")
 
         return PrimitiveSpec(kind=kind, args=args)
 
-    def _sample_ops(self, rng: np.random.Generator, rows: int, cols: int) -> list[GeometryOp]:
-        # TODO: sample union_rect / subtract_rect / add_opening ops with sensible sizes and placements
-        return []
+    def _try_place_opening(
+        self,
+        rng: np.random.Generator,
+        arr: np.ndarray,
+        size: tuple[int, int],
+        margin: int = 3,
+    ) -> GeometryOp | None:
+        """Find a valid interior position for an opening with `margin` cells of surrounding slab."""
+        h, w = size
+        rows, cols = arr.shape
+        if h <= 0 or w <= 0 or rows <= h + 2 * margin or cols <= w + 2 * margin:
+            return None
+
+        # Candidate top-left corners where the expanded box (opening + margin) is fully slab
+        interior = binary_erosion(arr > 0, iterations=margin)
+        ys, xs = np.nonzero(interior)
+        if ys.size == 0:
+            return None
+
+        for _ in range(20):
+            idx = int(rng.integers(ys.size))
+            r, c = int(ys[idx]), int(xs[idx])
+            if r + h <= rows - margin and c + w <= cols - margin:
+                patch = arr[r - margin : r + h + margin, c - margin : c + w + margin]
+                if patch.all():
+                    return GeometryOp(op="add_opening", origin=(r, c), size=(h, w))
+        return None
+
+    def _sample_ops(self, rng: np.random.Generator, base_arr: np.ndarray) -> list[GeometryOp]:
+        """Inject realistic internal lift/stair shear cores and smaller riser shafts."""
+        cfg = self.config
+        if cfg.max_ops <= 0:
+            return []
+
+        rows, cols = base_arr.shape
+        work = base_arr.copy()
+        ops: list[GeometryOp] = []
+
+        def _rand_dim(n: int, lo: float, hi: float, min_px: int = 2) -> int:
+            return max(min_px, int(rng.integers(max(min_px, int(n * lo)), max(min_px + 1, int(n * hi)) + 1)))
+
+        # Primary lift / stair shear core
+        if len(ops) < cfg.max_ops and rng.random() < cfg.core_prob:
+            core_size = (_rand_dim(rows, 0.12, 0.22, 3), _rand_dim(cols, 0.12, 0.22, 3))
+            op = self._try_place_opening(rng, work, core_size, margin=3)
+            if op is not None:
+                ops.append(op)
+                subtract_rect(work, op.origin, op.size)
+
+        # Occasional secondary core
+        if len(ops) < cfg.max_ops and rng.random() < cfg.second_core_prob:
+            core_size = (_rand_dim(rows, 0.10, 0.16, 3), _rand_dim(cols, 0.10, 0.16, 3))
+            op = self._try_place_opening(rng, work, core_size, margin=3)
+            if op is not None:
+                ops.append(op)
+                subtract_rect(work, op.origin, op.size)
+
+        # Occasional small service / riser shaft
+        if len(ops) < cfg.max_ops and rng.random() < cfg.riser_prob:
+            riser_size = (int(rng.integers(2, 4)), int(rng.integers(2, 4)))
+            op = self._try_place_opening(rng, work, riser_size, margin=2)
+            if op is not None:
+                ops.append(op)
+                subtract_rect(work, op.origin, op.size)
+
+        return ops

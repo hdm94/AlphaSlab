@@ -173,6 +173,7 @@ class Orchestrator:
         params: Tensor,
         step_count: Tensor,
         no_valid_actions: Tensor | None = None,
+        in_arch_wall: Tensor | None = None,
         col_sections: Tensor | None = None,
     ) -> StepEval:
         """Update physics with newly placed columns, verify code compliance, and compute rewards."""
@@ -195,6 +196,7 @@ class Orchestrator:
             slab_mask=self.physics_engine.slab_mask,
             economy_factor=economy_factor,
             failed=failed,
+            in_arch_wall=in_arch_wall,
         )
         return StepEval(
             code_satisfied=verification.passed,
@@ -209,6 +211,11 @@ class Orchestrator:
                 "economy_factor": economy_factor,
                 "min_columns": self.min_columns.clone(),
                 "column_budget": self.column_budget.clone(),
+                **(
+                    {"in_arch_wall": in_arch_wall}
+                    if in_arch_wall is not None
+                    else {}
+                ),
             },
         )
 

@@ -46,7 +46,7 @@ def is_slab_feasible(
     if slab_area <= 0.0:
         return False
 
-    static_mask = get_static_constraints(slab_cells.astype(np.int8), edge_dist_px=edge_dist_px) > 0
+    static_mask = get_static_constraints(supported_cells.astype(np.int8), edge_dist_px=edge_dist_px) > 0
     static_cells = int(static_mask.sum())
     if static_cells == 0:
         return False

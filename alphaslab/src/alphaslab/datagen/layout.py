@@ -19,7 +19,7 @@ from skimage.measure import approximate_polygon
 from skimage.morphology import skeletonize
 
 from alphaslab.data_models import CellType
-from alphaslab.datagen.specs import BSPLayout, CorridorLayout, LayoutSpec, Split, Subdivision, WallLayout
+from alphaslab.datagen.specs import BSPLayout, CorridorLayout, EdgeSide, LayoutSpec, Split, Subdivision, WallLayout
 
 CROSS = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], dtype=bool)
 SQUARE = np.ones((3, 3), dtype=bool)
@@ -414,6 +414,8 @@ class CorridorGenerator:
 class LayoutSamplerConfig(BaseModel):
     strategy_weights: dict[str, float] = Field(default_factory=lambda: {"bsp": 1.0, "corridor": 1.0})
     structural_wall_thickness: int = 1  # [cells]
+    perimeter_wall_prob: float = 0.35
+    max_perimeter_walls: int = 2
     min_region_area_m2: float = 2.0
     bsp: BSPConfig = Field(default_factory=BSPConfig)
     corridor: CorridorConfig = Field(default_factory=CorridorConfig)
@@ -500,6 +502,22 @@ def _prune_dead_walls(cells: np.ndarray, regions: np.ndarray) -> bool:
         changed_any = True
 
 
+def _perimeter_edge_walls(slab: np.ndarray, sides: list[EdgeSide]) -> np.ndarray:
+    """Mark outermost slab cells along the requested edges as load-bearing structural walls."""
+    rows, cols = slab.shape
+    mask = np.zeros_like(slab, dtype=bool)
+    for side in sides:
+        if side == "top":
+            mask[0, :] |= slab[0, :]
+        elif side == "bottom":
+            mask[rows - 1, :] |= slab[rows - 1, :]
+        elif side == "left":
+            mask[:, 0] |= slab[:, 0]
+        elif side == "right":
+            mask[:, cols - 1] |= slab[:, cols - 1]
+    return mask
+
+
 def render_layout(
     spec: LayoutSpec, slab_mask: np.ndarray, generators: dict[str, WallLayoutGenerator] | None = None
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -509,9 +527,11 @@ def render_layout(
     cells = np.where(slab, CellType.SLAB, CellType.VOID).astype(np.int8)
 
     ring = structural_ring(slab_mask, spec.structural_wall_thickness)
-    cells[ring] = CellType.STRUCTURAL_WALL
+    perim = _perimeter_edge_walls(slab, spec.structural_edge_sides)
+    struct = ring | perim
+    cells[struct] = CellType.STRUCTURAL_WALL
 
-    walls = generators[spec.walls.strategy].render(spec.walls, slab & ~ring)
+    walls = generators[spec.walls.strategy].render(spec.walls, slab & ~struct)
     cells[walls & (cells == CellType.SLAB)] = CellType.ARCHITECTURAL_WALL
 
     regions = _merge_small_regions(cells, spec.min_region_area)
@@ -534,8 +554,19 @@ class LayoutSampler:
         weights = np.array([cfg.strategy_weights.get(k, 1.0) for k in names], dtype=float)
         strategy = names[rng.choice(len(names), p=weights / weights.sum())]
 
+        edge_sides: list[EdgeSide] = []
+        if cfg.perimeter_wall_prob > 0.0 and cfg.max_perimeter_walls > 0:
+            all_sides: list[EdgeSide] = ["top", "bottom", "left", "right"]
+            rng.shuffle(all_sides)
+            for s in all_sides:
+                if len(edge_sides) >= cfg.max_perimeter_walls:
+                    break
+                if rng.random() < cfg.perimeter_wall_prob:
+                    edge_sides.append(s)
+
         return LayoutSpec(
             walls=self.generators[strategy].sample(rng, available, grid_scale),
             structural_wall_thickness=cfg.structural_wall_thickness,
             min_region_area=max(1, round(cfg.min_region_area_m2 / grid_scale**2)),
+            structural_edge_sides=edge_sides,
         )

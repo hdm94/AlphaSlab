@@ -18,9 +18,15 @@ dependencies = [
 
 [project.optional-dependencies]
 viz = ["matplotlib>=3.10"]
+jax = [
+    "flax>=0.10.0",
+    "jax>=0.5.0,<0.10.0",
+    "optax>=0.2.4",
+]
 
 [project.scripts]
 alphaslab-train = "alphaslab.training.train:main"
+alphaslab-train-jax = "alphaslab_jax.train:main"
 
 [build-system]
 requires = ["uv_build>=0.12.4,<0.13.0"]

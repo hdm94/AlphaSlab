@@ -1,35 +1,48 @@
 # Synthetic slab sampler config -> alphaslab.datagen.sampler.SamplerConfig
 geometry:
   grid_scale: 0.5          # m per cell
-  rows: [16, 48]
-  cols: [16, 48]
-  shape_weights: {rectangle: 1.0, L: 1.0, T: 1.0, U: 1.0, opening: 1.0}
-  max_ops: 2
-  min_area: 64             # cells
+  rows: [20, 48]
+  cols: [20, 48]
+  shape_weights:
+    rectangle: 1.0
+    L: 1.0
+    T: 0.7
+    U: 0.7
+    opening: 0.4
+    chamfered: 1.2
+    curved: 1.0
+    stepped: 1.2
+  max_ops: 3
+  core_prob: 0.75          # chance of primary lift/stair shear core
+  second_core_prob: 0.25   # chance of secondary shear core
+  riser_prob: 0.45         # chance of small service/riser shaft
+  min_area: 80             # cells
   min_width: 4             # cells
   max_attempts: 100
 
 layout:
   strategy_weights: {bsp: 1.0, corridor: 1.0}
   structural_wall_thickness: 1   # cells, ring around internal openings
-  min_region_area_m2: 2.0        # smaller rooms are merged into a neighbour
+  perimeter_wall_prob: 0.35      # chance an outer edge is a load-bearing shear wall
+  max_perimeter_walls: 2
+  min_region_area_m2: 3.0        # smaller rooms are merged into a neighbour
   bsp:                           # whole floor plate recursively subdivided
     subdivision:
-      room_area_m2: [8.0, 35.0]  # target room area, drawn log-uniformly per region
-      min_room_dim_m: 2.0
-      align_prob: 0.5            # chance a cut continues a neighbouring wall
+      room_area_m2: [12.0, 60.0] # mix of offices and larger open-plan zones
+      min_room_dim_m: 2.5
+      align_prob: 0.7            # strong wall alignment along structural grid
   corridor:
     corridor_width_m: [1.5, 2.5]
-    room_width_m: [3.0, 6.0]
+    room_width_m: [3.5, 6.5]
     end_trim: [0.0, 0.15]        # fraction of skeleton path removed at each end
     end_room_m: [0.0, 5.0]       # corridor setback from slab edge
     spine_tolerance: 2.5
     min_segment_m: 2.0           # shorter corridor jogs are straightened
     min_plate_depth_m: 10.0      # shallower plates fall back to bsp
     subdivision:                 # null = don't subdivide bays between splits
-      room_area_m2: [8.0, 30.0]
-      min_room_dim_m: 2.0
-      align_prob: 0.5
+      room_area_m2: [10.0, 45.0]
+      min_room_dim_m: 2.5
+      align_prob: 0.7
 
 loading:
   g_k: [1.0, 2.0]                # superimposed dead [kN/m^2]

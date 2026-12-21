@@ -31,6 +31,8 @@ class DataConfig(_StrictModel):
 
     datagen_config: str = "configs/datagen.yaml"
     dataset_path: str | None = None
+    pool_size: PositiveInt = 50_000
+    pool_path: str | None = None
     num_workers: int = Field(default=0, ge=0)
     pin_memory: bool = True
     prefetch_factor: PositiveInt = 4
@@ -58,6 +60,7 @@ class RewardConfig(_StrictModel):
     economy_bonus: float = 5.0
     failure_penalty: float = -1.0
     dense_passing_weight: float = 1.0
+    open_slab_column_penalty: float = -0.4
 
 
 class PPOConfig(_StrictModel):

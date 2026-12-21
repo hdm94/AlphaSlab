@@ -168,8 +168,12 @@ class VectorisedSlabEnv:
                 invalid_ids = (~valid).nonzero(as_tuple=False).squeeze(-1).tolist()
                 raise ValueError(f"Illegal action(s) selected for env indices: {invalid_ids}")
 
-        # Place column: flip one-hot cell from SLAB -> COLUMN
+        # Record whether the chosen cell is inside an architectural wall BEFORE overwriting
+        in_arch_wall = self.geometry[batch_idx, int(CellType.ARCHITECTURAL_WALL), rows, cols] > 0.5
+
+        # Place column: flip one-hot cell from SLAB / ARCHITECTURAL_WALL -> COLUMN
         self.geometry[batch_idx, int(CellType.SLAB), rows, cols] = 0.0
+        self.geometry[batch_idx, int(CellType.ARCHITECTURAL_WALL), rows, cols] = 0.0
         self.geometry[batch_idx, int(CellType.COLUMN), rows, cols] = 1.0
         self.step_count += 1
 
@@ -184,6 +188,7 @@ class VectorisedSlabEnv:
             params=self.params,
             step_count=self.step_count,
             no_valid_actions=no_valid_actions,
+            in_arch_wall=in_arch_wall,
         )
         code_satisfied = step_eval.code_satisfied
         rewards = step_eval.rewards
@@ -234,12 +239,20 @@ class VectorisedSlabEnv:
         return disk.view(1, 1, 2 * radius + 1, 2 * radius + 1)
 
     def _compute_static_mask(self, geometry: Tensor) -> Tensor:
-        """Erode the SLAB channel by `edge_dist_px` to enforce edge/void setbacks."""
-        slab = geometry[:, int(CellType.SLAB) : int(CellType.SLAB) + 1].float()
+        """Erode supported floor plate (`SLAB | ARCHITECTURAL_WALL`) by `edge_dist_px`."""
+        supported = (
+            (geometry[:, int(CellType.SLAB) : int(CellType.SLAB) + 1] > 0.5)
+            | (
+                geometry[
+                    :, int(CellType.ARCHITECTURAL_WALL) : int(CellType.ARCHITECTURAL_WALL) + 1
+                ]
+                > 0.5
+            )
+        ).float()
         for _ in range(self.edge_dist_px):
             # A cell survives 4-connected erosion iff itself and all 4 neighbours are 1
-            slab = (F.conv2d(slab, self._erosion_kernel, padding=1) >= 4.5).float()
-        return slab.squeeze(1).bool()
+            supported = (F.conv2d(supported, self._erosion_kernel, padding=1) >= 4.5).float()
+        return supported.squeeze(1).bool()
 
     def _compute_action_mask(self, geometry: Tensor, static_mask: Tensor) -> Tensor:
         """Exclude cells within `min_column_spacing` [m] of any placed column."""

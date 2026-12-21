@@ -23,7 +23,9 @@ env:
 
 data:
   datagen_config: configs/datagen.yaml
-  dataset_path: null        # optional path to pre-generated dataset
+  dataset_path: null        # optional path to pre-generated dataset (PyTorch)
+  pool_size: 50_000         # pre-generated GPU SlabPool size (JAX)
+  pool_path: null           # optional .npz cache path for SlabPool (JAX)
   num_workers: 0            # set 4-8 on RunPod to avoid CPU slab-gen bottlenecks
   pin_memory: true          # pinned host memory for async H2D transfer on CUDA
   prefetch_factor: 4        # batches prefetched per worker (used when num_workers > 0)
@@ -38,10 +40,11 @@ model:
   use_privileged_critic: true
 
 reward:
-  base_pass_reward: 1.0      # guaranteed bonus for any structurally sound layout
-  economy_bonus: 5.0         # multiplied by economy_factor on pass
-  failure_penalty: -1.0      # applied on budget exhaustion / no legal moves without passing
-  dense_passing_weight: 1.0  # weight on per-step delta in passing slab fraction
+  base_pass_reward: 1.0          # guaranteed bonus for any structurally sound layout
+  economy_bonus: 5.0             # multiplied by economy_factor on pass
+  failure_penalty: -1.0          # applied on budget exhaustion / no legal moves without passing
+  dense_passing_weight: 1.0      # weight on per-step delta in passing slab fraction
+  open_slab_column_penalty: -0.4 # penalty per column placed outside an architectural wall
 
 algo:
   name: ppo

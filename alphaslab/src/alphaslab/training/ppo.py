@@ -235,6 +235,7 @@ class PPOTrainer:
             ep_len_t = torch.zeros((), dtype=torch.float32, device=self.device)
             ep_econ_t = torch.zeros((), dtype=torch.float32, device=self.device)
             ep_pass_frac_t = torch.zeros((), dtype=torch.float32, device=self.device)
+            wall_col_t = torch.zeros((), dtype=torch.float32, device=self.device)
 
             self.model.eval()
             with torch.no_grad(), torch.amp.autocast(
@@ -255,6 +256,8 @@ class PPOTrainer:
                     ep_len_t += (info["step_count"].to(dtype=torch.float32) * done_f).sum()
                     ep_econ_t += (info["economy_factor"] * done_f).sum()
                     ep_pass_frac_t += (info["passing_frac"] * done_f).sum()
+                    if "in_arch_wall" in info:
+                        wall_col_t += info["in_arch_wall"].to(dtype=torch.float32).mean()
                     ep_returns = ep_returns * (1.0 - done_f)
 
                     obs = next_obs
@@ -339,6 +342,7 @@ class PPOTrainer:
                     ep_len_t,
                     ep_econ_t,
                     ep_pass_frac_t,
+                    wall_col_t,
                     pg_loss_t,
                     v_loss_t,
                     ent_t,
@@ -353,6 +357,7 @@ class PPOTrainer:
                 ep_len_sum,
                 ep_econ_sum,
                 ep_pass_frac_sum,
+                wall_col_sum,
                 pg_loss_val,
                 v_loss_val,
                 ent_val,
@@ -368,6 +373,7 @@ class PPOTrainer:
             mean_len = ep_len_sum / ep_count if ep_count > 0 else 0.0
             mean_econ = ep_econ_sum / ep_count if ep_count > 0 else 0.0
             mean_pass_frac = ep_pass_frac_sum / ep_count if ep_count > 0 else 0.0
+            wall_col_frac = wall_col_sum / max(algo.num_steps, 1)
             current_lr = float(self.optimizer.param_groups[0]["lr"])
 
             last_metrics = {
@@ -378,6 +384,7 @@ class PPOTrainer:
                 "mean_ep_len": mean_len,
                 "mean_economy": mean_econ,
                 "mean_passing_frac": mean_pass_frac,
+                "wall_col_frac": wall_col_frac,
                 "pg_loss": pg_loss_val,
                 "v_loss": v_loss_val,
                 "entropy": ent_val,
@@ -394,6 +401,7 @@ class PPOTrainer:
                         "episode/length": mean_len,
                         "episode/economy_factor": mean_econ,
                         "episode/passing_frac": mean_pass_frac,
+                        "episode/wall_col_frac": wall_col_frac,
                         "train/pg_loss": pg_loss_val,
                         "train/v_loss": v_loss_val,
                         "train/entropy": ent_val,

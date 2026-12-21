@@ -21,6 +21,7 @@ class RewardCalculator:
         economy_bonus: float = 5.0,
         failure_penalty: float = -1.0,
         dense_passing_weight: float = 1.0,
+        open_slab_column_penalty: float = -0.4,
     ) -> None:
         self.batch_size = batch_size
         self.device = device
@@ -28,6 +29,7 @@ class RewardCalculator:
         self.economy_bonus = economy_bonus
         self.failure_penalty = failure_penalty
         self.dense_passing_weight = dense_passing_weight
+        self.open_slab_column_penalty = open_slab_column_penalty
 
         self.prev_passing_frac = torch.zeros(batch_size, dtype=torch.float32, device=device)
 
@@ -61,11 +63,18 @@ class RewardCalculator:
         slab_mask: Tensor,
         economy_factor: Tensor,
         failed: Tensor,
+        in_arch_wall: Tensor | None = None,
     ) -> tuple[Tensor, Tensor]:
         """Compute per-step `(rewards, passing_frac)` of shape `(B,)`."""
         passing_frac = self.passing_fraction(verification, slab_mask)
         dense_reward = self.dense_passing_weight * (passing_frac - self.prev_passing_frac)
         self.prev_passing_frac = passing_frac
+
+        placement_penalty = (
+            torch.zeros_like(dense_reward)
+            if in_arch_wall is None
+            else torch.where(in_arch_wall, 0.0, self.open_slab_column_penalty)
+        )
 
         pass_reward = self.base_pass_reward + self.economy_bonus * economy_factor
         terminal_reward = torch.where(
@@ -73,4 +82,4 @@ class RewardCalculator:
             pass_reward,
             torch.where(failed, self.failure_penalty, 0.0),
         )
-        return dense_reward + terminal_reward, passing_frac
+        return dense_reward + placement_penalty + terminal_reward, passing_frac

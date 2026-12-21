@@ -12,8 +12,9 @@ from alphaslab.loads.ec1 import UseCategory
 
 SPEC_VERSION = 2
 
-ShapeKind = Literal["rectangle", "L", "T", "U", "opening"]
+ShapeKind = Literal["rectangle", "L", "T", "U", "opening", "chamfered", "curved", "stepped"]
 OpKind = Literal["subtract_rect", "union_rect", "add_opening"]
+EdgeSide = Literal["top", "bottom", "left", "right"]
 
 
 class _Spec(BaseModel):
@@ -24,7 +25,7 @@ class PrimitiveSpec(_Spec):
     """A base shape from ``slab_library`` and the kwargs to call it with."""
 
     kind: ShapeKind
-    args: dict[str, int | tuple[int, int]]
+    args: dict[str, int | str | tuple[int, int]]
 
 
 class GeometryOp(_Spec):
@@ -84,6 +85,10 @@ class LayoutSpec(_Spec):
     walls: WallLayout
     structural_wall_thickness: int = Field(default=1, ge=1)
     min_region_area: int = Field(default=4, ge=1, description="Regions smaller than this [cells] are merged")
+    structural_edge_sides: list[EdgeSide] = Field(
+        default_factory=list,
+        description="Outer slab edges carrying a load-bearing perimeter wall",
+    )
 
 
 class RegionLoad(_Spec):
