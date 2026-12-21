@@ -1,11 +1,13 @@
 """CPU-side generator and `.npz` cache for GPU-resident `SlabPool` tensors."""
 
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 import logging
+import multiprocessing
 from pathlib import Path
 
 import jax.numpy as jnp
 import numpy as np
+from tqdm import tqdm
 
 from alphaslab.data_models import CellType
 from alphaslab.datagen.builder import SlabBuilder
@@ -20,6 +22,10 @@ def _generate_chunk(
     args: tuple[dict, int, int, tuple[int, int], int, int, float, int]
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Worker function generating `count` feasible slabs padded to `canvas_size`."""
+    import torch
+
+    torch.set_num_threads(1)
+
     (
         cfg_dict,
         count,
@@ -83,7 +89,7 @@ def build_slab_pool_numpy(
     num_workers: int = 0,
     max_attempts_per_slab: int = 50,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Generate `num_slabs` feasible slabs into compact NumPy arrays."""
+    """Generate `num_slabs` feasible slabs into compact NumPy arrays with progress bar."""
     cfg = (
         sampler_config
         if isinstance(sampler_config, SamplerConfig)
@@ -91,25 +97,16 @@ def build_slab_pool_numpy(
     )
     cfg_dict = cfg.model_dump()
 
-    if num_workers <= 1 or num_slabs < 64:
-        return _generate_chunk(
-            (
-                cfg_dict,
-                num_slabs,
-                seed,
-                canvas_size,
-                max_columns,
-                edge_dist_px,
-                min_column_spacing,
-                max_attempts_per_slab,
-            )
-        )
+    chunk_size = min(256, max(1, num_slabs // max(1, num_workers * 8))) if num_workers > 1 else 64
+    sizes = [chunk_size] * (num_slabs // chunk_size)
+    rem = num_slabs % chunk_size
+    if rem > 0:
+        sizes.append(rem)
 
-    chunks = np.array_split(np.arange(num_slabs), num_workers)
     tasks = [
         (
             cfg_dict,
-            len(ch),
+            sz,
             seed + 10_007 * (idx + 1),
             canvas_size,
             max_columns,
@@ -117,11 +114,28 @@ def build_slab_pool_numpy(
             min_column_spacing,
             max_attempts_per_slab,
         )
-        for idx, ch in enumerate(chunks)
-        if len(ch) > 0
+        for idx, sz in enumerate(sizes)
     ]
-    with ProcessPoolExecutor(max_workers=len(tasks)) as ex:
-        results = list(ex.map(_generate_chunk, tasks))
+
+    results: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
+    if num_workers <= 1 or len(tasks) == 1:
+        with tqdm(total=num_slabs, desc="Generating SlabPool", unit="slab") as pbar:
+            for t in tasks:
+                res = _generate_chunk(t)
+                results.append(res)
+                pbar.update(t[1])
+    else:
+        # Use `spawn` to avoid Linux `fork` deadlocks after importing JAX / PyTorch
+        mp_ctx = multiprocessing.get_context("spawn")
+        with (
+            ProcessPoolExecutor(max_workers=num_workers, mp_context=mp_ctx) as ex,
+            tqdm(total=num_slabs, desc="Generating SlabPool", unit="slab") as pbar,
+        ):
+            futures = [ex.submit(_generate_chunk, t) for t in tasks]
+            for fut in as_completed(futures):
+                res = fut.result()
+                results.append(res)
+                pbar.update(res[0].shape[0])
 
     geoms = np.concatenate([r[0] for r in results], axis=0)
     loads = np.concatenate([r[1] for r in results], axis=0)
