@@ -1,7 +1,7 @@
 """Turns a ``SlabSpec`` into a fully instantiated ``Slab``."""
 
 from alphaslab.assets.slab import Slab, SlabGeometry, SlabLoading
-from alphaslab.codes import DesignCode, Eurocode2
+from alphaslab.design_codes import BaseDesignCode, get_design_code
 from alphaslab.datagen.geometry import render_geometry
 from alphaslab.datagen.layout import render_layout
 from alphaslab.datagen.loading import region_imposed_loads, render_load_field
@@ -10,8 +10,13 @@ from alphaslab.datagen.specs import SlabSpec
 
 
 class SlabBuilder:
-    def __init__(self, code_registry: dict[str, DesignCode] | None = None):
-        self.code_registry = code_registry or {"EC2": Eurocode2()}
+    def __init__(self, code_registry: dict[str, BaseDesignCode] | None = None):
+        self.code_registry = code_registry or {}
+
+    def _resolve_code(self, name: str) -> BaseDesignCode:
+        if name in self.code_registry:
+            return self.code_registry[name]
+        return get_design_code(name)
 
     def build(self, spec: SlabSpec) -> Slab:
         grid_scale = spec.geometry.grid_scale
@@ -24,6 +29,5 @@ class SlabBuilder:
             geometry=SlabGeometry(cells, grid_scale=grid_scale, regions=regions),
             loading=SlabLoading(load_field, region_usage=region_usage),
             params=to_slab_params(spec.params),
-            code=self.code_registry[spec.code],
-            min_column_spacing=spec.min_column_spacing,
+            code=self._resolve_code(spec.code),
         )

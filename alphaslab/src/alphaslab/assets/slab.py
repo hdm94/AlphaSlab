@@ -1,18 +1,19 @@
+import math
+
 import numpy as np
 from numpy.typing import NDArray
 from dataclasses import dataclass, asdict
 
 from pydantic import BaseModel, Field, ConfigDict, computed_field
-import numpy as np
 
 from alphaslab.assets.column import Column
-from alphaslab.codes import DesignCode
-from alphaslab.data_models import CellType
+from alphaslab.design_codes import BaseDesignCode
+from alphaslab.data_models import CellType, ParamIdx
 from alphaslab.env.env_utils import get_action_mask, get_static_constraints
 
 class SlabGeometry:
     def __init__(self, geom_arr: np.ndarray, grid_scale: float = 1.0, regions: np.ndarray | None = None):
-        self.mask = geom_arr  # CellType grid
+        self.mask = geom_arr.copy()  # CellType grid; copied because add_column writes COLUMN cells into it
         self.grid_scale = grid_scale  # metres per cell
         self.regions = regions  # 1-based room labels, 0 = not a room (walls, void)
 
@@ -44,6 +45,10 @@ class SlabParams(BaseModel):
     poissons_ratio: float = Field(default=0.2, ge=0.0, lt=0.5)
     density: float = Field(default=2400.0, gt=0, description="Density in kg/m^3")
     concrete_grade: str = Field(default="C30/37", pattern=r"^C\d+/\d+$")
+    f_yk: float = Field(default=500.0, gt=0, description="Reinforcement yield strength in MPa")
+    cover: float = Field(default=0.030, ge=0, description="Nominal concrete cover in meters")
+    bar_dia: float = Field(default=0.016, gt=0, description="Reinforcement bar diameter in meters")
+    bar_spacing: float = Field(default=0.150, gt=0, description="Reinforcement bar spacing in meters")
 
     @computed_field
     @property
@@ -53,17 +58,38 @@ class SlabParams(BaseModel):
             12.0 * (1.0 - self.poissons_ratio**2)
         )
 
+    @computed_field
+    @property
+    def f_ck(self) -> float:
+        """Characteristic concrete cylinder strength [MPa] parsed from concrete_grade."""
+        return float(self.concrete_grade.removeprefix("C").split("/")[0])
+
+    @computed_field
+    @property
+    def effective_depth(self) -> float:
+        """Average effective slab depth d [m] across orthogonal reinforcement layers."""
+        return max(self.thickness - self.cover - 1.5 * self.bar_dia, 0.02)
+
+    @computed_field
+    @property
+    def rho_l(self) -> float:
+        """Longitudinal tension reinforcement ratio A_s / (b * d) [-]."""
+        a_s_per_m = 0.25 * math.pi * (self.bar_dia**2) / self.bar_spacing
+        return a_s_per_m / self.effective_depth
+
     def to_feature_vector(self) -> np.ndarray:
-        return np.array(
-            [
-                self.thickness,
-                self.youngs_modulus,
-                self.poissons_ratio,
-                self.density,
-                self.flexural_rigidity,
-            ],
-            dtype=np.float32,
-        )
+        """Pack slab parameters into a 1D float32 array ordered by `ParamIdx`."""
+        vec = np.empty(len(ParamIdx), dtype=np.float32)
+        vec[ParamIdx.THICKNESS] = self.thickness
+        vec[ParamIdx.YOUNGS_MODULUS] = self.youngs_modulus
+        vec[ParamIdx.POISSONS_RATIO] = self.poissons_ratio
+        vec[ParamIdx.DENSITY] = self.density
+        vec[ParamIdx.FLEXURAL_RIGIDITY] = self.flexural_rigidity
+        vec[ParamIdx.F_CK] = self.f_ck
+        vec[ParamIdx.F_YK] = self.f_yk
+        vec[ParamIdx.EFFECTIVE_DEPTH] = self.effective_depth
+        vec[ParamIdx.RHO_L] = self.rho_l
+        return vec
 
 
 class Slab:
@@ -71,8 +97,8 @@ class Slab:
                  geometry: SlabGeometry,
                  loading: SlabLoading,
                  params: SlabParams,
-                 code: DesignCode,
-                 min_column_spacing: int): 
+                 code: BaseDesignCode,
+                 min_column_spacing: float = 1.0): 
         """
 
         """
@@ -93,7 +119,8 @@ class Slab:
         """
         # Columns may only go on plain slab cells. TODO: columns embedded in partition walls may be realistic.
         slab_cells = (self.geometry.mask == CellType.SLAB).astype(np.int8)
-        action_mask = get_action_mask(slab_cells, self.columns, self.min_column_spacing)
+        min_radius_px = int(math.ceil(self.min_column_spacing / self.geometry.grid_scale))
+        action_mask = get_action_mask(slab_cells, self.columns, min_radius_px)
 
         if int(np.count_nonzero(action_mask)) == 0:
             return []
@@ -109,6 +136,7 @@ class Slab:
 
         col_id = len(self.columns) + 1
         self.columns.append(Column(col_id=col_id, centroid=action))
+        self.geometry.mask[action[1], action[0]] = CellType.COLUMN
 
     def _get_column_coordinates(self) -> list[tuple[int, int]]:
         """

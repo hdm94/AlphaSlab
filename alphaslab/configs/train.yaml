@@ -1,0 +1,75 @@
+# Training configuration -> alphaslab.training.config.TrainConfig
+# Override any field from the CLI, e.g.:
+#   python -m alphaslab.training.train device=cpu env.canvas_size=[64,64] algo.gamma=0.995
+
+seed: 42
+device: auto          # auto | cpu | cuda | mps
+amp_bf16: true        # use bfloat16 autocast automatically on supported CUDA GPUs
+compile_model: false  # enable torch.compile on CUDA for higher throughput
+total_timesteps: 1_000_000
+exp_name: alphaslab_ppo
+
+env:
+  physics_engine: voronoi   # registered engine name (see alphaslab.physics)
+  design_code: ec2          # registered design code name (see alphaslab.design_codes)
+  canvas_size: [48, 48]     # [H, W] in grid cells
+  num_envs: 16              # batch_size for VectorisedSlabEnv
+  max_columns: 20           # static GPU buffer ceiling per slab
+  budget_factor: 2.0        # per-slab column_budget = ceil(budget_factor * min_columns)
+  min_column_spacing: 1.0   # m
+  edge_dist_px: 2           # cells
+  auto_reset: true
+  validate_actions: false
+
+data:
+  datagen_config: configs/datagen.yaml
+  dataset_path: null        # optional path to pre-generated dataset
+  num_workers: 0            # set 4-8 on RunPod to avoid CPU slab-gen bottlenecks
+  pin_memory: true          # pinned host memory for async H2D transfer on CUDA
+  prefetch_factor: 4        # batches prefetched per worker (used when num_workers > 0)
+
+model:
+  name: unet                # registered model name (see alphaslab.models)
+  base_channels: 32
+  depth: 3
+  param_embed_dim: 64
+  norm_groups: 8
+  share_backbone: false
+  use_privileged_critic: true
+
+reward:
+  base_pass_reward: 1.0      # guaranteed bonus for any structurally sound layout
+  economy_bonus: 5.0         # multiplied by economy_factor on pass
+  failure_penalty: -1.0      # applied on budget exhaustion / no legal moves without passing
+  dense_passing_weight: 1.0  # weight on per-step delta in passing slab fraction
+
+algo:
+  name: ppo
+  learning_rate: 3.0e-4
+  anneal_lr: true
+  num_steps: 20             # rollout steps per environment per update
+  gamma: 0.99
+  gae_lambda: 0.95
+  num_minibatches: 4
+  update_epochs: 4
+  norm_adv: true
+  clip_coef: 0.2
+  clip_vloss: true
+  ent_coef: 0.01
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  target_kl: null
+
+logging:
+  log_interval: 10          # updates
+  save_interval: 100        # updates
+  checkpoint_dir: checkpoints
+  wandb:
+    mode: disabled          # disabled | online | offline (use online on RunPod)
+    project: alphaslab
+    entity: null
+    tags: []
+    log_checkpoints: true   # upload saved checkpoints as W&B Artifacts
+    eval_interval: 50       # updates between held-out test-set eval & slab image logging
+    eval_num_slabs: 4       # number of fixed test slabs to evaluate and render
+    eval_seed: 9999         # held-out seed separate from training seed

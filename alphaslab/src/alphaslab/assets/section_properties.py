@@ -48,3 +48,25 @@ class SlabSection:
     def rho_l(self) -> float:        # tension reinforcement ratio
         a_s = 0.25 * 3.14159 * self.bar_dia**2 * (1000 / self.bar_spacing)
         return a_s / (1000 * self.d)
+
+
+@dataclass(frozen=True, slots=True)
+class ColumnSection:
+    """Parametric rectangular column cross section (dimensions in m, orientation in rad)."""
+
+    c1: float = 0.4        # width [m]
+    c2: float = 0.4        # depth [m]
+    theta: float = 0.0     # orientation angle [rad]
+
+    @property
+    def perimeter(self) -> float:
+        """Column perimeter u_0 [m]."""
+        return 2.0 * (self.c1 + self.c2)
+
+    @property
+    def area(self) -> float:
+        """Cross-sectional area [m^2]."""
+        return self.c1 * self.c2
+
+    def as_tuple(self) -> tuple[float, float, float]:
+        return (self.c1, self.c2, self.theta)

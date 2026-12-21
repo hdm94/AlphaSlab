@@ -18,7 +18,6 @@ class SamplerConfig(BaseModel):
     layout: LayoutSamplerConfig = Field(default_factory=LayoutSamplerConfig)
     loading: LoadingSamplerConfig = Field(default_factory=LoadingSamplerConfig)
     params: ParamsSamplerConfig = Field(default_factory=ParamsSamplerConfig)
-    min_column_spacing: tuple[int, int] = (2, 4)  # [cells]
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> "SamplerConfig":
@@ -57,7 +56,6 @@ class SlabSpecSampler:
             layout=layout,
             loading=self.loading_sampler.sample(rng, regions),
             params=self.params_sampler.sample(rng),
-            min_column_spacing=int(rng.integers(self.config.min_column_spacing[0], self.config.min_column_spacing[1] + 1)),
         )
 
     def sample_n(self, n: int) -> list[SlabSpec]:

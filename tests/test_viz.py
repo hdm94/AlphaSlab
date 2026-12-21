@@ -68,3 +68,21 @@ def test_plot_regions_and_legend(slab):
     assert isinstance(plot_regions(slab), Axes)
     ax = plot_slab(slab, legend=True)
     assert ax.get_legend() is not None
+
+
+def test_plot_slab_summary(slab, specs):
+    from alphaslab.assets.slab import SlabGeometry
+    from alphaslab.viz import plot_slab_summary
+
+    fig = plot_slab_summary(slab)
+    assert len([ax for ax in fig.axes if ax.get_label() != "<colorbar>"]) == 3
+
+    fig = plot_slab_summary(specs[1], panels=("cells", "load"))
+    assert len([ax for ax in fig.axes if ax.get_label() != "<colorbar>"]) == 2
+    assert specs[1].geometry.base.kind in fig._suptitle.get_text()
+
+    slab.geometry = SlabGeometry(slab.geometry.mask, slab.geometry.grid_scale)  # no region map
+    assert len([ax for ax in plot_slab_summary(slab).axes if ax.get_label() != "<colorbar>"]) == 2
+
+    with pytest.raises(ValueError):
+        plot_slab_summary(slab, panels=("bending",))

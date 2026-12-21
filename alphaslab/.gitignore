@@ -1,0 +1,14 @@
+# Secrets / local environment
+.env
+.env.*
+
+# Training outputs
+outputs/
+multirun/
+wandb/
+checkpoints/
+
+# Python / OS
+__pycache__/
+*.py[cod]
+.DS_Store

@@ -142,6 +142,59 @@ def plot_load_field(slab: Slab, ax: Axes | None = None, *, units: Units = "m", s
     return ax
 
 
+SUMMARY_PANELS = ("cells", "regions", "load")
+
+
+def plot_slab_summary(
+    slab: Slab | SlabSpec,
+    panels: Sequence[str] = SUMMARY_PANELS,
+    *,
+    units: Units = "m",
+    panel_size: float = 4.5,
+    title: str | None = None,
+) -> Figure:
+    """One slab's features and loading side by side: cell types, rooms, and design load.
+
+    Accepts a ``Slab`` or a ``SlabSpec`` (built on the fly; the spec also adds g_k and partition load to
+    the title). The ``"regions"`` panel is skipped for slabs without a region map.
+    """
+    spec = slab if isinstance(slab, SlabSpec) else None
+    if spec is not None:
+        from alphaslab.datagen.builder import SlabBuilder
+
+        slab = SlabBuilder().build(spec)
+
+    unknown = set(panels) - set(SUMMARY_PANELS)
+    if unknown:
+        raise ValueError(f"unknown panels {sorted(unknown)}; expected any of {SUMMARY_PANELS}")
+    panels = [p for p in panels if p != "regions" or slab.geometry.regions is not None]
+
+    fig, axes = plt.subplots(1, len(panels), figsize=(panel_size * len(panels), panel_size), squeeze=False)
+    for ax, panel in zip(axes.flat, panels, strict=True):
+        if panel == "cells":
+            plot_slab(slab, ax, legend=True, units=units, title="Cell types")
+        elif panel == "regions":
+            plot_regions(slab, ax, units=units, title=f"{int(slab.geometry.regions.max())} rooms (usage, q$_k$)")
+        else:
+            plot_load_field(slab, ax, units=units)
+            ax.set_title("Design load")
+
+    rows, cols = slab.geometry.shape
+    s = slab.geometry.grid_scale
+    details = [
+        f"{rows * s:g} × {cols * s:g} m",
+        f"t = {slab.params.thickness * 1000:.0f} mm {slab.params.concrete_grade}",
+        f"total load {slab.loading.total_load(s):.0f} kN",
+        f"{len(slab.columns)} columns",
+    ]
+    if spec is not None:
+        details += [f"g$_k$ = {spec.loading.g_k} kN/m²", f"partitions {spec.loading.partition_load} kN/m"]
+        title = title or f"#{spec.id} {spec.geometry.base.kind} ({spec.layout.walls.strategy})"
+    fig.suptitle(f"{title}\n{'  ·  '.join(details)}" if title else "  ·  ".join(details), fontsize=10)
+    fig.tight_layout()
+    return fig
+
+
 def plot_slab_gallery(
     slabs: Sequence[Slab | SlabSpec],
     ncols: int = 4,

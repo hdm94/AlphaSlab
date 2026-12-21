@@ -126,6 +126,10 @@ class ParamsSpec(_Spec):
     concrete_grade: str = Field(default="C30/37", pattern=r"^C\d+/\d+$")
     poissons_ratio: float = 0.2
     density: float = 2400.0
+    f_yk: float = Field(default=500.0, gt=0, description="Reinforcement yield strength [MPa]")
+    cover: float = Field(default=0.030, ge=0, description="Nominal concrete cover [m]")
+    bar_dia: float = Field(default=0.016, gt=0, description="Reinforcement bar diameter [m]")
+    bar_spacing: float = Field(default=0.150, gt=0, description="Reinforcement bar spacing [m]")
 
 
 class SlabSpec(_Spec):
@@ -135,6 +139,5 @@ class SlabSpec(_Spec):
     layout: LayoutSpec
     loading: LoadingSpec
     params: ParamsSpec
-    min_column_spacing: int = Field(..., gt=0, description="Minimum column spacing in cells")
     code: Literal["EC2"] = "EC2"
     version: int = SPEC_VERSION
