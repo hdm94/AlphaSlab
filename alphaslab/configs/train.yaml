@@ -12,9 +12,9 @@ exp_name: alphaslab_ppo
 env:
   physics_engine: voronoi   # registered engine name (see alphaslab.physics)
   design_code: ec2          # registered design code name (see alphaslab.design_codes)
-  canvas_size: [48, 48]     # [H, W] in grid cells
-  num_envs: 16              # batch_size for VectorisedSlabEnv
-  max_columns: 20           # static GPU buffer ceiling per slab
+  canvas_size: [96, 96]     # [H, W] in grid cells (48m x 48m at 0.5m/cell)
+  num_envs: 64              # batch_size for VectorisedSlabEnv
+  max_columns: 36           # static GPU buffer ceiling per slab
   budget_factor: 2.0        # per-slab column_budget = ceil(budget_factor * min_columns)
   min_column_spacing: 1.0   # m
   edge_dist_px: 2           # cells
@@ -33,7 +33,7 @@ data:
 model:
   name: unet                # registered model name (see alphaslab.models)
   base_channels: 32
-  depth: 3
+  depth: 4                  # 96 -> 48 -> 24 -> 12 -> 6 bottleneck
   param_embed_dim: 64
   norm_groups: 8
   share_backbone: false
