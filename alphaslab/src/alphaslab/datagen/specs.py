@@ -130,7 +130,7 @@ class ParamsSpec(_Spec):
     thickness: float = Field(..., gt=0, description="Slab thickness in metres")
     concrete_grade: str = Field(default="C30/37", pattern=r"^C\d+/\d+$")
     poissons_ratio: float = 0.2
-    density: float = 2400.0
+    density: float = 2500.0
     f_yk: float = Field(default=500.0, gt=0, description="Reinforcement yield strength [MPa]")
     cover: float = Field(default=0.030, ge=0, description="Nominal concrete cover [m]")
     bar_dia: float = Field(default=0.016, gt=0, description="Reinforcement bar diameter [m]")

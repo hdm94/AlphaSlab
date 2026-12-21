@@ -12,12 +12,12 @@ exp_name: alphaslab_ppo
 env:
   physics_engine: voronoi   # registered engine name (see alphaslab.physics)
   design_code: ec2          # registered design code name (see alphaslab.design_codes)
-  canvas_size: [48, 64]     # [H, W] in grid cells (36m x 48m at 0.75m/cell)
+  canvas_size: [48, 64]     # [H, W] in grid cells (24m x 32m at 0.5m/cell)
   num_envs: 64              # batch_size for VectorisedSlabEnv
   max_columns: 60           # static GPU buffer ceiling per slab
   budget_factor: 2.0        # per-slab column_budget = ceil(budget_factor * min_columns)
-  min_column_spacing: 3.0   # m (4 cells at 0.75m/cell)
-  edge_dist_px: 1           # cells (0.75m setback)
+  min_column_spacing: 3.0   # m (6 cells at 0.5m/cell)
+  edge_dist_px: 2           # cells (1.0m setback)
   auto_reset: true
   validate_actions: false
 

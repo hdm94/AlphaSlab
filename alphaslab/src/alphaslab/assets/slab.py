@@ -43,7 +43,7 @@ class SlabParams(BaseModel):
     thickness: float = Field(..., gt=0, description="Slab thickness in meters")
     youngs_modulus: float = Field(..., gt=0, description="Young's modulus in Pa")
     poissons_ratio: float = Field(default=0.2, ge=0.0, lt=0.5)
-    density: float = Field(default=2400.0, gt=0, description="Density in kg/m^3")
+    density: float = Field(default=2500.0, gt=0, description="Density in kg/m^3")
     concrete_grade: str = Field(default="C30/37", pattern=r"^C\d+/\d+$")
     f_yk: float = Field(default=500.0, gt=0, description="Reinforcement yield strength in MPa")
     cover: float = Field(default=0.030, ge=0, description="Nominal concrete cover in meters")

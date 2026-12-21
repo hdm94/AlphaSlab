@@ -28,14 +28,18 @@ def region_imposed_loads(spec: LoadingSpec, regions: np.ndarray) -> dict[int, Re
     return by_label
 
 
-def render_load_field(spec: LoadingSpec, cells: np.ndarray, regions: np.ndarray, grid_scale: float) -> np.ndarray:
+def render_load_field(
+    spec: LoadingSpec,
+    cells: np.ndarray,
+    regions: np.ndarray,
+    grid_scale: float,
+    self_weight_k: float = 0.0,
+) -> np.ndarray:
     """Per-cell ULS design load [kN/m^2], zero on void cells.
 
-    Room cells:                 gamma_g * g_k + gamma_q * q_k(room)
+    Room cells:                 gamma_g * (g_k + self_weight_k) + gamma_q * q_k(room)
     Wall cells:                 the area load of the nearest room (walls sit on the floor area too)
     Architectural wall cells:   + gamma_g * partition_load / grid_scale (kN/m line load over one cell width)
-
-    Self-weight is not included here; it is derived from ``SlabParams`` downstream.
     """
     field = np.zeros(cells.shape, dtype=np.float32)
     if regions.max() == 0:
@@ -43,7 +47,7 @@ def render_load_field(spec: LoadingSpec, cells: np.ndarray, regions: np.ndarray,
 
     lut = np.zeros(int(regions.max()) + 1, dtype=np.float32)
     for label_id, rl in region_imposed_loads(spec, regions).items():
-        lut[label_id] = spec.gamma_g * spec.g_k + spec.gamma_q * rl.q_k
+        lut[label_id] = spec.gamma_g * (spec.g_k + self_weight_k) + spec.gamma_q * rl.q_k
 
     # every non-room cell takes the load of its nearest room
     _, (ir, ic) = distance_transform_edt(regions == 0, return_indices=True)

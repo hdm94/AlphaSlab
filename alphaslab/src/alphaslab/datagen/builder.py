@@ -22,7 +22,8 @@ class SlabBuilder:
         grid_scale = spec.geometry.grid_scale
         base_mask = render_geometry(spec.geometry)
         cells, regions = render_layout(spec.layout, base_mask)
-        load_field = render_load_field(spec.loading, cells, regions, grid_scale)
+        self_weight_k = spec.params.density * 9.81e-3 * spec.params.thickness  # [kN/m^2]
+        load_field = render_load_field(spec.loading, cells, regions, grid_scale, self_weight_k=self_weight_k)
         region_usage = {i: (rl.usage.value, rl.q_k) for i, rl in region_imposed_loads(spec.loading, regions).items()}
 
         return Slab(
