@@ -1,8 +1,8 @@
 # Synthetic slab sampler config -> alphaslab.datagen.sampler.SamplerConfig
 geometry:
-  grid_scale: 0.5          # m per cell (96x96 = 48m x 48m floor plate)
-  rows: [56, 96]
-  cols: [56, 96]
+  grid_scale: 0.75         # m per cell (48x64 = 36m x 48m floor plate)
+  rows: [20, 48]           # 15m - 36m deep
+  cols: [28, 64]           # 21m - 48m long
   shape_weights:
     rectangle: 1.0
     L: 1.0
@@ -16,8 +16,8 @@ geometry:
   core_prob: 0.75          # chance of primary lift/stair shear core
   second_core_prob: 0.15   # chance of secondary shear core
   riser_prob: 0.45         # chance of small service/riser shaft
-  min_area: 1024           # cells (256 m^2)
-  min_width: 10            # cells (5 m)
+  min_area: 455            # cells (~256 m^2 at 0.75m/cell)
+  min_width: 7             # cells (~5.25 m)
   max_attempts: 100
 
 layout:
