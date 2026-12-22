@@ -114,6 +114,7 @@ class TrainConfig(_StrictModel):
     compile_model: bool = False
     total_timesteps: PositiveInt = 1_000_000
     exp_name: str = "alphaslab_ppo"
+    resume_from: str | None = None
 
     env: EnvConfig = Field(default_factory=EnvConfig)
     data: DataConfig = Field(default_factory=DataConfig)

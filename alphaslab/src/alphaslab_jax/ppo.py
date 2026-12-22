@@ -103,19 +103,25 @@ class PPOHyperParams:
     norm_adv: bool
 
 
-def _save_checkpoint(path: Path, params: Any, config: TrainConfig, update: int, global_step: int) -> Path:
+def _save_checkpoint(
+    path: Path,
+    params: Any,
+    config: TrainConfig,
+    update: int,
+    global_step: int,
+    opt_state: Any | None = None,
+) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    host_params = jax.device_get(params)
+    payload: dict[str, Any] = {
+        "update": update,
+        "global_step": global_step,
+        "params": jax.device_get(params),
+        "config": config.model_dump(),
+    }
+    if opt_state is not None:
+        payload["opt_state"] = jax.device_get(opt_state)
     with open(path, "wb") as f:
-        pickle.dump(
-            {
-                "update": update,
-                "global_step": global_step,
-                "params": host_params,
-                "config": config.model_dump(),
-            },
-            f,
-        )
+        pickle.dump(payload, f)
     return path
 
 
@@ -415,9 +421,41 @@ def train_ppo_jax(
     n_params = sum(int(x.size) for x in jax.tree_util.tree_leaves(params))
     logger.info("Instantiated Flax NNX UNetActorCritic with %s parameters", f"{n_params:,}")
 
-    total_opt_steps = num_updates * algo.update_epochs * algo.num_minibatches
+    start_update = 0
+    start_step = 0
+    saved_opt_state = None
+    if config.resume_from is not None:
+        ckpt_path_in = Path(config.resume_from).expanduser()
+        if not ckpt_path_in.is_absolute():
+            ckpt_path_in = ckpt_path_in.resolve()
+        with open(ckpt_path_in, "rb") as f:
+            ckpt = pickle.load(f)
+        start_update = int(ckpt["update"])
+        start_step = int(ckpt.get("global_step", start_update * batch_size))
+        params = jax.tree_util.tree_map(
+            lambda ref, loaded: jnp.asarray(loaded, dtype=ref.dtype),
+            params,
+            ckpt["params"],
+        )
+        saved_opt_state = ckpt.get("opt_state")
+        logger.info(
+            "Resumed weights from %s (update=%d, global_step=%d, opt_state=%s)",
+            ckpt_path_in,
+            start_update,
+            start_step,
+            "loaded" if saved_opt_state is not None else "re-initialised",
+        )
+
+    remaining_updates = max(1, num_updates - start_update)
     if algo.anneal_lr:
-        lr_sched = optax.linear_schedule(algo.learning_rate, 0.0, total_opt_steps)
+        if saved_opt_state is not None:
+            total_opt_steps = num_updates * algo.update_epochs * algo.num_minibatches
+            lr_sched = optax.linear_schedule(algo.learning_rate, 0.0, total_opt_steps)
+        else:
+            frac_done = min(1.0, start_update / max(1, num_updates))
+            resumed_lr = algo.learning_rate * (1.0 - frac_done)
+            rem_opt_steps = remaining_updates * algo.update_epochs * algo.num_minibatches
+            lr_sched = optax.linear_schedule(resumed_lr, 0.0, rem_opt_steps)
     else:
         lr_sched = algo.learning_rate
 
@@ -426,8 +464,14 @@ def train_ppo_jax(
         optax.adam(learning_rate=lr_sched, eps=1e-5),
     )
     opt_state = tx.init(params)
+    if saved_opt_state is not None:
+        opt_state = jax.tree_util.tree_map(
+            lambda ref, loaded: jnp.asarray(loaded, dtype=ref.dtype),
+            opt_state,
+            saved_opt_state,
+        )
 
-    rng = jax.random.PRNGKey(config.seed)
+    rng = jax.random.fold_in(jax.random.PRNGKey(config.seed), start_update)
     rng, rst_rng = jax.random.split(rng)
     env_state = jax.vmap(reset, in_axes=(0, None, None))(
         jax.random.split(rst_rng, config.env.num_envs), pool, env_cfg
@@ -439,7 +483,7 @@ def train_ppo_jax(
         last_done=jnp.zeros(config.env.num_envs, dtype=jnp.float32),
         ep_returns=jnp.zeros(config.env.num_envs, dtype=jnp.float32),
         rng=rng,
-        update_idx=jnp.array(0, dtype=jnp.int32),
+        update_idx=jnp.array(start_update, dtype=jnp.int32),
     )
 
     hp = PPOHyperParams(
@@ -475,7 +519,7 @@ def train_ppo_jax(
     )
 
     start_time = time.perf_counter()
-    update_done = 0
+    update_done = start_update
     last_metrics: dict[str, float] = {}
 
     while update_done < num_updates:
@@ -492,7 +536,7 @@ def train_ppo_jax(
         update_done += steps_in_chunk
         global_step = update_done * batch_size
         elapsed = max(time.perf_counter() - start_time, 1e-6)
-        sps = global_step / elapsed
+        sps = max(0, global_step - start_step) / elapsed
 
         last_metrics = {
             "global_step": float(global_step),
@@ -567,7 +611,7 @@ def train_ppo_jax(
             update_done % config.logging.save_interval == 0 or update_done == num_updates
         ):
             ckpt_path = Path(config.logging.checkpoint_dir) / f"{config.exp_name}_jax_u{update_done:05d}.pkl"
-            _save_checkpoint(ckpt_path, runner.params, config, update_done, global_step)
+            _save_checkpoint(ckpt_path, runner.params, config, update_done, global_step, opt_state=runner.opt_state)
             logger.info("Saved checkpoint to %s", ckpt_path)
             if wb_logger is not None:
                 wb_logger.log_checkpoint(ckpt_path, update_done, global_step)

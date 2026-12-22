@@ -71,6 +71,8 @@ def run_training_jax(config: TrainConfig) -> dict[str, float]:
         ),
     )
 
+    if config.resume_from:
+        config = config.model_copy(update={"resume_from": to_absolute_path(config.resume_from)})
     wb_logger = WandbLogger(config)
     try:
         return train_ppo_jax(

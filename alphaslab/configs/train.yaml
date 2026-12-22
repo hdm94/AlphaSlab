@@ -8,6 +8,7 @@ amp_bf16: true        # use bfloat16 autocast automatically on supported CUDA GP
 compile_model: false  # enable torch.compile on CUDA for higher throughput
 total_timesteps: 20_000_000
 exp_name: alphaslab_ppo
+resume_from: null     # optional path to .pkl checkpoint to resume training (JAX)
 
 env:
   physics_engine: voronoi   # registered engine name (see alphaslab.physics)
