@@ -6,7 +6,7 @@ seed: 42
 device: auto          # auto | cpu | cuda | mps
 amp_bf16: true        # use bfloat16 autocast automatically on supported CUDA GPUs
 compile_model: false  # enable torch.compile on CUDA for higher throughput
-total_timesteps: 1_000_000
+total_timesteps: 10_000_000
 exp_name: alphaslab_ppo
 
 env:
