@@ -64,5 +64,5 @@ params:
   thickness_step: 0.025
   f_yk_values: [500.0]           # MPa
   cover_values: [0.025, 0.030, 0.035]          # m
-  bar_dia_values: [0.012, 0.016, 0.020]        # m
+  bar_dia_values: [0.016, 0.020]               # m (dropped T12)
   bar_spacing_values: [0.100, 0.125, 0.150, 0.200]  # m

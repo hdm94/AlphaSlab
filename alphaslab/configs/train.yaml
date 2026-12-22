@@ -16,7 +16,7 @@ env:
   num_envs: 64              # batch_size for VectorisedSlabEnv
   max_columns: 60           # static GPU buffer ceiling per slab
   budget_factor: 2.0        # per-slab column_budget = ceil(budget_factor * min_columns)
-  min_column_spacing: 3.0   # m (6 cells at 0.5m/cell)
+  min_column_spacing: 2.5   # m (5 cells at 0.5m/cell)
   edge_dist_px: 2           # cells (1.0m setback)
   auto_reset: true
   validate_actions: false
@@ -44,7 +44,7 @@ reward:
   economy_bonus: 5.0             # multiplied by economy_factor on pass
   failure_penalty: -1.0          # applied on budget exhaustion / no legal moves without passing
   dense_passing_weight: 1.0      # weight on per-step delta in passing slab fraction
-  open_slab_column_penalty: -0.15 # penalty per column placed outside an architectural wall
+  open_slab_column_penalty: -0.10 # penalty per column placed outside an architectural wall
 
 algo:
   name: ppo
