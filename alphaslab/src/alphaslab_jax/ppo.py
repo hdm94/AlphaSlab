@@ -358,7 +358,7 @@ def evaluate_test_slabs_jax(
         "eval/mean_economy": float(np.mean([s["economy"] for s in snaps])),
         "eval/mean_max_util": float(np.mean([min(s["max_util"], 10.0) for s in snaps])),
     }
-    fig = _render_test_slab_gallery(snaps, max_columns=eval_cfg.max_columns)
+    fig = _render_test_slab_gallery(snaps[:4], max_columns=eval_cfg.max_columns)
     return metrics, fig
 
 

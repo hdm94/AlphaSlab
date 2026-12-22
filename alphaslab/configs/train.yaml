@@ -74,5 +74,5 @@ logging:
     tags: []
     log_checkpoints: true   # upload saved checkpoints as W&B Artifacts
     eval_interval: 50       # updates between held-out test-set eval & slab image logging
-    eval_num_slabs: 4       # number of fixed test slabs to evaluate and render
+    eval_num_slabs: 64      # number of fixed test slabs for eval metrics (gallery shows first 4)
     eval_seed: 9999         # held-out seed separate from training seed
