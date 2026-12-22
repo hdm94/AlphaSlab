@@ -179,7 +179,7 @@ def compute_load_effects(
     xi = jnp.clip(r / r_max, 0.0, 1.0)
     v_owner = _gather_owner(col_loads, wall_load, idx, cfg)
     q_owner = _gather_owner(col_q, wall_q, idx, cfg)
-    span = 2.0 * r_max
+    span = math.sqrt(2.0) * r_max  # exact L on square bays (removes sqrt(2) diagonal inflation)
 
     # 1. Shear intensity [kN/m]
     r_eff = jnp.maximum(r, cfg.col_radius)

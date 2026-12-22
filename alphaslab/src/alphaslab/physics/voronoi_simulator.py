@@ -168,7 +168,7 @@ class VoronoiEngine(BaseEngine):
         Void cells are `0.0`; unsupported slab cells are `+inf`.
         """
         f = fields or self._tributary_fields(loading)
-        span = 2.0 * f.r_max  # effective span L_k = 2 * R_k [m]
+        span = math.sqrt(2.0) * f.r_max  # effective span L_k = sqrt(2) * R_k [m]
 
         sagging = self._compute_sagging_moment(f.q_owner, span, f.xi)
         hogging = self._compute_hogging_moment(f.q_owner, span, f.xi)
@@ -191,7 +191,7 @@ class VoronoiEngine(BaseEngine):
         Zero deflection and zero slope at supports (`xi=0`); peak at midspan (`xi=1`).
         """
         f = fields or self._tributary_fields(loading)
-        span = 2.0 * f.r_max  # [m]
+        span = math.sqrt(2.0) * f.r_max  # [m]
 
         # Flexural rigidity D [N·m] -> (B, 1, 1)
         flexural_rigidity = (
