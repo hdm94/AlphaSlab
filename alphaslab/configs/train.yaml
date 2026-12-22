@@ -6,18 +6,18 @@ seed: 42
 device: auto          # auto | cpu | cuda | mps
 amp_bf16: true        # use bfloat16 autocast automatically on supported CUDA GPUs
 compile_model: false  # enable torch.compile on CUDA for higher throughput
-total_timesteps: 10_000_000
+total_timesteps: 20_000_000
 exp_name: alphaslab_ppo
 
 env:
   physics_engine: voronoi   # registered engine name (see alphaslab.physics)
   design_code: ec2          # registered design code name (see alphaslab.design_codes)
-  canvas_size: [48, 64]     # [H, W] in grid cells (24m x 32m at 0.5m/cell)
+  canvas_size: [80, 96]     # [H, W] in grid cells (20m x 24m at 0.25m/cell)
   num_envs: 64              # batch_size for VectorisedSlabEnv
   max_columns: 60           # static GPU buffer ceiling per slab
   budget_factor: 2.0        # per-slab column_budget = ceil(budget_factor * min_columns)
-  min_column_spacing: 2.5   # m (5 cells at 0.5m/cell)
-  edge_dist_px: 2           # cells (1.0m setback)
+  min_column_spacing: 2.5   # m (10 cells at 0.25m/cell)
+  edge_dist_px: 4           # cells (1.0m setback)
   auto_reset: true
   validate_actions: false
 
@@ -33,7 +33,7 @@ data:
 model:
   name: unet                # registered model name (see alphaslab.models)
   base_channels: 32
-  depth: 3                  # 48x64 -> 24x32 -> 12x16 -> 6x8 bottleneck
+  depth: 4                  # 80x96 -> 40x48 -> 20x24 -> 10x12 -> 5x6 bottleneck
   param_embed_dim: 64
   norm_groups: 8
   share_backbone: false
@@ -48,7 +48,7 @@ reward:
 
 algo:
   name: ppo
-  learning_rate: 1.0e-4
+  learning_rate: 8.0e-5
   anneal_lr: true
   num_steps: 40             # rollout steps per environment per update
   gamma: 0.995
